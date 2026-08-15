@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  CLINIC_ADMIN
+  SUPER_ADMIN
+}
+
+enum ClinicType {
+  HOSPITAL
+  POLYCLINIC
+  PRIVATE_CLINIC
+}
+
+enum QueueStatus {
+  PENDING
+  CONFIRMED
+  WAITING
+  CALLED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  SKIPPED
+}
+
+enum QueueSource {
+  ONLINE
+  ON_SITE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  phone        String?  @unique
+  email        String?  @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         Role     @default(PATIENT)
+  language     String   @default("uz")
+  birthDate    DateTime?
+  clinicId     String?
+  clinic       Clinic?  @relation(fields: [clinicId], references: [id])
+  doctor       Doctor?
+  queues       Queue[]
+  notifications Notification[]
+  labResults   LabResult[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([clinicId])
+}
+
+model Clinic {
+  id           String      @id @default(cuid())
+  nameUz       String
+  nameRu       String
+  nameEn       String
+  slug         String      @unique
+  joinCode     String      @unique
+  type         ClinicType  @default(POLYCLINIC)
+  district     String
+  address      String
+  phone        String
+  email        String?
+  descriptionUz String?
+  descriptionRu String?
+  descriptionEn String?
+  photo        String?
+  workingHours String      @default("08:00 - 18:00")
+  rating       Float       @default(5)
+  active       Boolean     @default(true)
+  users        User[]
+  doctors      Doctor[]
+  services     Service[]
+  schedules    Schedule[]
+  queues       Queue[]
+  departments  Department[]
+  labResults   LabResult[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([type])
+  @@index([district])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  clinicId  String
+  clinic    Clinic   @relation(fields: [clinicId], references: [id])
+  nameUz    String
+  nameRu    String
+  nameEn    String
+  active    Boolean  @default(true)
+  doctors   Doctor[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clinicId])
+}
+
+model Doctor {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  user          User        @relation(fields: [userId], references: [id])
+  clinicId      String
+  clinic        Clinic      @relation(fields: [clinicId], references: [id])
+  departmentId  String?
+  department    Department? @relation(fields: [departmentId], references: [id])
+  specialtyUz   String
+  specialtyRu   String
+  specialtyEn   String
+  experience    Int        @default(0)
+  room          String?
+  photo         String?
+  bioUz         String?
+  bioRu         String?
+  bioEn         String?
+  rating      Float      @default(5)
+  schedules   Schedule[]
+  services    Service[]
+  queues      Queue[]
+  labResults  LabResult[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([clinicId])
+  @@index([departmentId])
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  clinicId    String
+  clinic      Clinic   @relation(fields: [clinicId], references: [id])
+  doctorId    String?
+  doctor      Doctor?  @relation(fields: [doctorId], references: [id])
+  nameUz      String
+  nameRu      String
+  nameEn      String
+  descriptionUz String?
+  descriptionRu String?
+  descriptionEn String?
+  duration    Int      @default(15)
+  price       Int?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  queues      Queue[]
+
+  @@index([clinicId])
+  @@index([doctorId])
+}
+
+model Schedule {
+  id                 String  @id @default(cuid())
+  clinicId           String
+  clinic             Clinic  @relation(fields: [clinicId], references: [id])
+  doctorId           String
+  doctor             Doctor  @relation(fields: [doctorId], references: [id])
+  dayOfWeek          Int
+  startTime          String
+  endTime            String
+  slotDurationMinutes Int    @default(20)
+  active             Boolean @default(true)
+
+  @@index([doctorId])
+  @@index([clinicId])
+}
+
+model Queue {
+  id           String      @id @default(cuid())
+  number       Int
+  status       QueueStatus @default(WAITING)
+  source       QueueSource @default(ONLINE)
+  date         DateTime
+  timeSlot     DateTime?
+  patientId    String
+  patient      User        @relation(fields: [patientId], references: [id])
+  clinicId     String
+  clinic       Clinic      @relation(fields: [clinicId], references: [id])
+  doctorId     String?
+  doctor       Doctor?     @relation(fields: [doctorId], references: [id])
+  serviceId    String?
+  service      Service?    @relation(fields: [serviceId], references: [id])
+  window       String?
+  note         String?
+  payment      Payment?
+  createdAt    DateTime    @default(now())
+  calledAt     DateTime?
+  inProgressAt DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+
+  @@unique([clinicId, doctorId, date, number])
+  @@unique([clinicId, doctorId, date, timeSlot])
+  @@index([patientId])
+  @@index([clinicId, date])
+  @@index([status])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  type      String    @default("QUEUE")
+  titleUz   String
+  titleRu   String
+  titleEn   String
+  bodyUz    String?
+  bodyRu    String?
+  bodyEn    String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model LabResult {
+  id        String    @id @default(cuid())
+  patientId String
+  patient   User      @relation(fields: [patientId], references: [id])
+  clinicId  String
+  clinic    Clinic    @relation(fields: [clinicId], references: [id])
+  doctorId  String?
+  doctor    Doctor?   @relation(fields: [doctorId], references: [id])
+  titleUz   String
+  titleRu   String
+  titleEn   String
+  resultUz  String?
+  resultRu  String?
+  resultEn  String?
+  fileUrl   String?
+  status    String    @default("PENDING")
+  createdAt DateTime  @default(now())
+
+  @@index([patientId])
+  @@index([clinicId])
+}
+
+model Payment {
+  id        String    @id @default(cuid())
+  queueId   String    @unique
+  queue     Queue     @relation(fields: [queueId], references: [id])
+  amount    Int
+  provider  String    @default("PAYME")
+  status    String    @default("PENDING")
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+}
